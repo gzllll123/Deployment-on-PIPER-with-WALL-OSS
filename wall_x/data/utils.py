@@ -43,6 +43,17 @@ KEY_MAPPINGS = {
         "state": "observation.state",
         "action": "action",
     },
+    #@author: gzllll
+    #@function: add key mapping for agilex_cobot_magic
+    "lerobot/agilex_cobot_magic": {
+        "camera": {
+            "observation.images.cam_high": "front_view",
+            "observation.images.cam_left_wrist": "left_wrist_view",
+            "observation.images.cam_right_wrist": "right_wrist_view",
+        },
+        "state": "observation.state",
+        "action": "action",
+    },
 }
 
 CAMERA_NAME_MAPPING = {

@@ -38,6 +38,8 @@ ACTION_DATASET_NAMES = [
     "viola",
     "physical-intelligence/libero",
     "lerobot/aloha_mobile_cabinet",
+    #@author: gzllll
+    "lerobot/agilex_cobot_magic"
 ]
 
 # Supported multimodal datasets

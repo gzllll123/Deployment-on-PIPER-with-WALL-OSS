@@ -19,7 +19,7 @@ def load_config(config_path):
 
 
 def load_lerobot_dataset(repo_id, root, action_horizon, args):
-    dataset_meta = LeRobotDatasetMetadata(repo_id)
+    dataset_meta = LeRobotDatasetMetadata(repo_id,root=root)
     dataset = LeRobotDataset(
         repo_id,
         root=root,
@@ -53,8 +53,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # Configs
-    path = "/path/to/config.yml"
-    output_path = "/path/to/output"
+    path = "/home/agilex/Desktop/wall-x/workspace/lerobot_example/config_qact.yml"
+    output_path = "/home/agilex/Desktop/wall-x/workspace/lerobot_example/norm_stats"
     config = load_config(path)
     lerobot_config = config["data"]["lerobot_config"]
     repo_id = lerobot_config.get("repo_id", None)
