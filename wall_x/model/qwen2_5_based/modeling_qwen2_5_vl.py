@@ -194,6 +194,17 @@ class Qwen2_5_VLVisionFlashAttention2(nn.Module):
                 "`position_embeddings` (Tuple of tensors, containing cos and sin). In v4.54 `rotary_pos_emb` will be "
                 "removed and `position_embeddings` will be mandatory."
             )
+
+            #@author: gzllll
+            # if isinstance(rotary_pos_emb, tuple):
+            # # 如果是元组 (cos, sin)，取出第一个元素 cos
+            #     rotary_tensor = rotary_pos_emb[0]
+            # else:
+            # # 如果本身就是 Tensor，直接用
+            #     rotary_tensor = rotary_pos_emb
+            # # 使用处理后的 tensor 进行拼接
+            # emb = torch.cat((rotary_tensor, rotary_tensor), dim=-1)
+
             emb = torch.cat((rotary_pos_emb, rotary_pos_emb), dim=-1)
             cos = emb.cos().float()
             sin = emb.sin().float()
@@ -610,10 +621,17 @@ class Qwen2_5_VisionTransformerPretrainedModel(Qwen2_5_VLPreTrainedModel):
                 cu_seqlens_now = cu_window_seqlens
                 max_seqlen_now = max_seqlen_window
             if self.gradient_checkpointing and self.training:
+            # if(
+            #     self.gradient_checkpointing
+            #     and self.training
+            #     and hidden_states.requires_grad
+            # ):
                 hidden_states = self._gradient_checkpointing_func(
                     blk.__call__,
                     hidden_states,
                     cu_seqlens_now,
+                    #@author: gzllll
+                    # max_seqlen_now,
                     None,
                     position_embeddings,
                 )
@@ -946,6 +964,12 @@ class Qwen2_5_VLFlashAttention2(Qwen2_5_VLAttention):
             Tuple[torch.Tensor, torch.Tensor]
         ] = None,  # necessary, but kept here for BC
     ):
+        #@author: gzllll
+        # if  self.training and self.layer_idx == 0: # 只在第0层打印，避免刷屏
+        #     print(f"DEBUG: Input dtype: {hidden_states.dtype}") 
+        #     print(f"DEBUG: Weight dtype: {self.q_proj.weight.dtype}")
+
+
         bsz, q_len, _ = hidden_states.size()
 
         query_states = self.q_proj(hidden_states)
@@ -955,6 +979,12 @@ class Qwen2_5_VLFlashAttention2(Qwen2_5_VLAttention):
         query_states = query_states.view(bsz, q_len, -1, self.head_dim).transpose(1, 2)
         key_states = key_states.view(bsz, q_len, -1, self.head_dim).transpose(1, 2)
         value_states = value_states.view(bsz, q_len, -1, self.head_dim).transpose(1, 2)
+
+        # if position_embeddings is None:
+        #     assert position_ids is not None, "position_ids is None, cannot build RoPE embeddings"
+        #     # 找到你这个类里用于生成 rope 的模块名（通常叫 self.rotary_emb / self.rope / self.rotary）
+        #     position_embeddings = self.rotary_emb(value_states, position_ids)
+
 
         # Because the input can be padded, the absolute sequence length depends on the max position id.
         cos, sin = position_embeddings

@@ -25,6 +25,7 @@ from wall_x.data.load_lerobot_dataset import (
     load_lerobot_data,
 )
 
+from peft import LoraConfig, get_peft_model, TaskType
 
 def timer(func):
     """
@@ -504,176 +505,410 @@ class QwenVlAct_Trainer:
         self.model.train()
 
     @timer
+    # def load_model(self):
+    #     """
+    #     Load and configure the Vision-Language-Action model.
+
+    #     Handles:
+    #     - Model loading from pretrained weights
+    #     - Processor initialization
+    #     - Optimizer configuration (with support for different learning rates for different components)
+    #     - Learning rate scheduler setup
+    #     - Model preparation for distributed training
+    #     """
+    #     # Load pretrained model
+    #     model_type = self.config.get("model_type", "qwen2_5")
+    #     assert model_type in ["wall-oss", "qwen2_5"]
+    #     if model_type == "wall-oss":
+    #         model = Qwen2_5_VLMoEForAction.from_pretrained(
+    #             self.config["pretrained_wallx_path"],
+    #             train_config=self.config,
+    #             action_tokenizer_path=(
+    #                 self.config["action_tokenizer_path"]
+    #                 if self.use_fast_tokenizer
+    #                 else None
+    #             ),
+    #         )
+    #         self.processor = model.processor
+    #         model = model.to(torch.bfloat16)
+    #     elif model_type == "qwen2_5":
+
+    #         config = Qwen2_5_VLConfig.from_pretrained(
+    #             self.config["qwen_vl_act_config_path"]
+    #         )
+    #         flow_loss_weight = self.config.get("flow_loss_weight", 1.0)
+    #         self.processor = AutoProcessor.from_pretrained(
+    #             self.config["pretrained_wallx_path"], use_fast=True
+    #         )
+    #         new_tokens = ["<|propri|>", "<|action|>"]
+    #         self.processor.tokenizer.add_tokens(new_tokens)
+    #         if self.config.get("use_fast_tokenizer", False):
+    #             action_tokenizer_path = self.config["action_tokenizer_path"]
+    #             action_tokenizer = AutoProcessor.from_pretrained(
+    #                 action_tokenizer_path, trust_remote_code=True
+    #             )
+    #             # process for use fast
+    #             new_tokens = [
+    #                 f"<|action_token_{i}|>" for i in range(action_tokenizer.vocab_size)
+    #             ]
+    #             self.processor.tokenizer.add_tokens(new_tokens)
+    #             begin_idx_token = "<|action_token_0|>"
+    #             token_id = self.processor.tokenizer.convert_tokens_to_ids(
+    #                 begin_idx_token
+    #             )
+    #             self.processor.tokenizer.init_kwargs["action_token_start_index"] = (
+    #                 token_id
+    #             )
+    #             self.processor.tokenizer.init_kwargs["action_token_vocab_size"] = (
+    #                 action_tokenizer.vocab_size
+    #             )
+    #             self.processor.action_processor = action_tokenizer
+
+    #         # Set the customized robot configuration to ensure consistency between cross-embodiment
+    #         # representations and the Wall-X action dimensionality.
+    #         Qwen2_5_VLMoEForAction._set_customized_config(self.config)
+    #         customized_dof_config = self.config["customized_robot_config"][
+    #             "customized_dof_config"
+    #         ]
+    #         customized_agent_pos_config = self.config["customized_robot_config"][
+    #             "customized_agent_pos_config"
+    #         ]
+    #         setattr(config, "customized_dof_config", customized_dof_config)
+    #         setattr(config, "customized_agent_pos_config", customized_agent_pos_config)
+
+    #         model = Qwen2_5_VLMoEForAction(
+    #             config,
+    #             self.use_fast_tokenizer,
+    #             self.processor,
+    #             flow_loss_weight=flow_loss_weight,
+    #         )
+
+    #         model = model.to(torch.bfloat16)
+    #         model = self.load_qwen_pretrain_weight(
+    #             model, self.config["pretrained_wallx_path"]
+    #         )
+    #         model.resize_token_embeddings(len(self.processor.tokenizer))
+    #         model = model.to(torch.bfloat16)
+    #     else:
+    #         raise NotImplementedError(f"Invalid model type: {model_type}")
+
+    #     # #@author: gzllll
+    #     # if self.config.get("gradient_checkpointing", False) and hasattr(
+    #     #     model, "gradient_checkpointing_enable"
+    #     # ):
+    #     #     self.print_rank0("Enabling gradient checkpointing", flush=True)
+    #     #     model.gradient_checkpointing_enable()
+      
+    #     Configure optimizer based on training strategy
+    #     if "freeze_vlm" in self.config and self.config["freeze_vlm"]:
+    #         print("Freezing VLM parameters, training only MoE experts", flush=True)
+    #         moe_params = []
+    #         for name, param in model.named_parameters():
+    #             if "moe.experts.1." not in name:
+    #                 param.requires_grad = False
+    #             else:
+    #                 moe_params.append(param)
+    #         param_groups = [{"params": moe_params, "lr": self.config["learning_rate"]}]
+    #         self.optimizer = AdamW(param_groups, weight_decay=0.1)
+
+    #     elif "action_expert_learning_rate" in self.config:
+    #         # Separate learning rates for VLM and action expert parameters
+    #         moe_params = []
+    #         vlm_params = []
+    #         for name, param in model.named_parameters():
+    #             if "moe.experts.1." in name:
+    #                 moe_params.append(param)
+    #             else:
+    #                 vlm_params.append(param)
+
+    #         # Configure parameter groups
+    #         if self.config.get("train_action_expert_only", False):
+    #             self.print_rank0("Training action expert only", flush=True)
+    #             param_groups = [
+    #                 {
+    #                     "params": moe_params,
+    #                     "lr": self.config["action_expert_learning_rate"],
+    #                 }
+    #             ]
+    #         else:
+    #             param_groups = [
+    #                 {"params": vlm_params, "lr": self.config["learning_rate"]},
+    #                 {
+    #                     "params": moe_params,
+    #                     "lr": self.config["action_expert_learning_rate"],
+    #                 },
+    #             ]
+
+    #         self.optimizer = AdamW(param_groups, weight_decay=0.1)
+    #         self.print_rank0(
+    #             f"Setting MoE learning rate to {self.config['action_expert_learning_rate']}, "
+    #             f"VLM learning rate to {self.config['learning_rate']}",
+    #             flush=True,
+    #         )
+    #     else:
+    #         # Standard optimizer configuration
+    #         self.optimizer = AdamW(
+    #             model.parameters(),
+    #             lr=self.config["learning_rate"],
+    #             weight_decay=0.1,
+    #         )
+
+    #     # Configure learning rate scheduler
+    #     warmup_steps = self.config.get("num_warmup_steps", 0)
+    #     num_training_steps = self.config.get("num_training_steps", 1000000000)
+    #     min_lr = self.config.get("min_lr", 0.1 * self.config["learning_rate"])
+    #     self.lr_scheduler = get_cosine_with_min_lr_schedule_with_warmup(
+    #         optimizer=self.optimizer,
+    #         num_warmup_steps=warmup_steps,
+    #         num_training_steps=num_training_steps,
+    #         min_lr=min_lr,
+    #     )
+
+    #     self.model = model
+
+    #     # Enable gradient computation for embeddings
+    #     if hasattr(model, "enable_input_require_grads"):
+    #         self.model.enable_input_require_grads()
+    #     else:
+
+    #         def make_inputs_require_grad(module, input, output):
+    #             output.requires_grad_(True)
+
+    #         self.model.get_input_embeddings().register_forward_hook(
+    #             make_inputs_require_grad
+    #         )
+
+    #     # Prepare model, optimizer, and scheduler for distributed training
+    #     self.model, self.optimizer, self.lr_scheduler = self.accelerator.prepare(
+    #         self.model, self.optimizer, self.lr_scheduler
+    #     )
     def load_model(self):
-        """
-        Load and configure the Vision-Language-Action model.
+            """
+            Load and configure the Vision-Language-Action model with LoRA support.
 
-        Handles:
-        - Model loading from pretrained weights
-        - Processor initialization
-        - Optimizer configuration (with support for different learning rates for different components)
-        - Learning rate scheduler setup
-        - Model preparation for distributed training
-        """
-        # Load pretrained model
-        model_type = self.config.get("model_type", "qwen2_5")
-        assert model_type in ["wall-oss", "qwen2_5"]
-        if model_type == "wall-oss":
-            model = Qwen2_5_VLMoEForAction.from_pretrained(
-                self.config["pretrained_wallx_path"],
-                train_config=self.config,
-                action_tokenizer_path=(
-                    self.config["action_tokenizer_path"]
-                    if self.use_fast_tokenizer
-                    else None
-                ),
-            )
-            self.processor = model.processor
-            model = model.to(torch.bfloat16)
-        elif model_type == "qwen2_5":
-
-            config = Qwen2_5_VLConfig.from_pretrained(
-                self.config["qwen_vl_act_config_path"]
-            )
-            flow_loss_weight = self.config.get("flow_loss_weight", 1.0)
-            self.processor = AutoProcessor.from_pretrained(
-                self.config["pretrained_wallx_path"], use_fast=True
-            )
-            new_tokens = ["<|propri|>", "<|action|>"]
-            self.processor.tokenizer.add_tokens(new_tokens)
-            if self.config.get("use_fast_tokenizer", False):
-                action_tokenizer_path = self.config["action_tokenizer_path"]
-                action_tokenizer = AutoProcessor.from_pretrained(
-                    action_tokenizer_path, trust_remote_code=True
+            Handles:
+            - Model loading from pretrained weights
+            - Processor initialization
+            - LoRA injection (New!)
+            - Optimizer configuration (with support for different learning rates for different components)
+            - Learning rate scheduler setup
+            - Model preparation for distributed training
+            """
+            # Load pretrained model
+            model_type = self.config.get("model_type", "qwen2_5")
+            assert model_type in ["wall-oss", "qwen2_5"]
+            if model_type == "wall-oss":
+                model = Qwen2_5_VLMoEForAction.from_pretrained(
+                    self.config["pretrained_wallx_path"],
+                    train_config=self.config,
+                    action_tokenizer_path=(
+                        self.config["action_tokenizer_path"]
+                        if self.use_fast_tokenizer
+                        else None
+                    ),
                 )
-                # process for use fast
-                new_tokens = [
-                    f"<|action_token_{i}|>" for i in range(action_tokenizer.vocab_size)
-                ]
+                self.processor = model.processor
+                model = model.to(torch.bfloat16)
+            elif model_type == "qwen2_5":
+
+                config = Qwen2_5_VLConfig.from_pretrained(
+                    self.config["qwen_vl_act_config_path"]
+                )
+                flow_loss_weight = self.config.get("flow_loss_weight", 1.0)
+                self.processor = AutoProcessor.from_pretrained(
+                    self.config["pretrained_wallx_path"], use_fast=True
+                )
+                new_tokens = ["<|propri|>", "<|action|>"]
                 self.processor.tokenizer.add_tokens(new_tokens)
-                begin_idx_token = "<|action_token_0|>"
-                token_id = self.processor.tokenizer.convert_tokens_to_ids(
-                    begin_idx_token
-                )
-                self.processor.tokenizer.init_kwargs["action_token_start_index"] = (
-                    token_id
-                )
-                self.processor.tokenizer.init_kwargs["action_token_vocab_size"] = (
-                    action_tokenizer.vocab_size
-                )
-                self.processor.action_processor = action_tokenizer
+                if self.config.get("use_fast_tokenizer", False):
+                    action_tokenizer_path = self.config["action_tokenizer_path"]
+                    action_tokenizer = AutoProcessor.from_pretrained(
+                        action_tokenizer_path, trust_remote_code=True
+                    )
+                    # process for use fast
+                    new_tokens = [
+                        f"<|action_token_{i}|>" for i in range(action_tokenizer.vocab_size)
+                    ]
+                    self.processor.tokenizer.add_tokens(new_tokens)
+                    begin_idx_token = "<|action_token_0|>"
+                    token_id = self.processor.tokenizer.convert_tokens_to_ids(
+                        begin_idx_token
+                    )
+                    self.processor.tokenizer.init_kwargs["action_token_start_index"] = (
+                        token_id
+                    )
+                    self.processor.tokenizer.init_kwargs["action_token_vocab_size"] = (
+                        action_tokenizer.vocab_size
+                    )
+                    self.processor.action_processor = action_tokenizer
 
-            # Set the customized robot configuration to ensure consistency between cross-embodiment
-            # representations and the Wall-X action dimensionality.
-            Qwen2_5_VLMoEForAction._set_customized_config(self.config)
-            customized_dof_config = self.config["customized_robot_config"][
-                "customized_dof_config"
-            ]
-            customized_agent_pos_config = self.config["customized_robot_config"][
-                "customized_agent_pos_config"
-            ]
-            setattr(config, "customized_dof_config", customized_dof_config)
-            setattr(config, "customized_agent_pos_config", customized_agent_pos_config)
-
-            model = Qwen2_5_VLMoEForAction(
-                config,
-                self.use_fast_tokenizer,
-                self.processor,
-                flow_loss_weight=flow_loss_weight,
-            )
-
-            model = model.to(torch.bfloat16)
-            model = self.load_qwen_pretrain_weight(
-                model, self.config["pretrained_wallx_path"]
-            )
-            model.resize_token_embeddings(len(self.processor.tokenizer))
-            model = model.to(torch.bfloat16)
-        else:
-            raise NotImplementedError(f"Invalid model type: {model_type}")
-
-        # Configure optimizer based on training strategy
-        if "freeze_vlm" in self.config and self.config["freeze_vlm"]:
-            print("Freezing VLM parameters, training only MoE experts", flush=True)
-            moe_params = []
-            for name, param in model.named_parameters():
-                if "moe.experts.1." not in name:
-                    param.requires_grad = False
-                else:
-                    moe_params.append(param)
-            param_groups = [{"params": moe_params, "lr": self.config["learning_rate"]}]
-            self.optimizer = AdamW(param_groups, weight_decay=0.1)
-
-        elif "action_expert_learning_rate" in self.config:
-            # Separate learning rates for VLM and action expert parameters
-            moe_params = []
-            vlm_params = []
-            for name, param in model.named_parameters():
-                if "moe.experts.1." in name:
-                    moe_params.append(param)
-                else:
-                    vlm_params.append(param)
-
-            # Configure parameter groups
-            if self.config.get("train_action_expert_only", False):
-                self.print_rank0("Training action expert only", flush=True)
-                param_groups = [
-                    {
-                        "params": moe_params,
-                        "lr": self.config["action_expert_learning_rate"],
-                    }
+                # Set the customized robot configuration to ensure consistency between cross-embodiment
+                # representations and the Wall-X action dimensionality.
+                Qwen2_5_VLMoEForAction._set_customized_config(self.config)
+                customized_dof_config = self.config["customized_robot_config"][
+                    "customized_dof_config"
                 ]
+                customized_agent_pos_config = self.config["customized_robot_config"][
+                    "customized_agent_pos_config"
+                ]
+                setattr(config, "customized_dof_config", customized_dof_config)
+                setattr(config, "customized_agent_pos_config", customized_agent_pos_config)
+
+                model = Qwen2_5_VLMoEForAction(
+                    config,
+                    self.use_fast_tokenizer,
+                    self.processor,
+                    flow_loss_weight=flow_loss_weight,
+                )
+
+                model = model.to(torch.bfloat16)
+                model = self.load_qwen_pretrain_weight(
+                    model, self.config["pretrained_wallx_path"]
+                )
+                model.resize_token_embeddings(len(self.processor.tokenizer))
+                model = model.to(torch.bfloat16)
             else:
-                param_groups = [
-                    {"params": vlm_params, "lr": self.config["learning_rate"]},
-                    {
-                        "params": moe_params,
-                        "lr": self.config["action_expert_learning_rate"],
-                    },
-                ]
+                raise NotImplementedError(f"Invalid model type: {model_type}")
 
-            self.optimizer = AdamW(param_groups, weight_decay=0.1)
-            self.print_rank0(
-                f"Setting MoE learning rate to {self.config['action_expert_learning_rate']}, "
-                f"VLM learning rate to {self.config['learning_rate']}",
-                flush=True,
+            # -------------------------------------------------------------------------
+            # [新增] LoRA 注入逻辑
+            # -------------------------------------------------------------------------
+            if self.config.get("use_lora", False):
+                self.print_rank0("Applying LoRA configuration...", flush=True)
+                
+                # 1. 定义 LoRA 配置
+                peft_config = LoraConfig(
+                    task_type=TaskType.CAUSAL_LM,
+                    inference_mode=False,
+                    r=self.config.get("lora_rank", 8),
+                    lora_alpha=self.config.get("lora_alpha", 16),
+                    lora_dropout=self.config.get("lora_dropout", 0.05),
+                    target_modules=[
+                        "q_proj", "k_proj", "v_proj", "o_proj", 
+                        "gate_proj", "up_proj", "down_proj"
+                    ],
+                    bias="none",
+                )
+
+                # 2. 冻结所有参数
+                for param in model.parameters():
+                    param.requires_grad = False
+
+                # 3. 开启梯度检查点兼容 (防止报错)
+                if self.config.get("gradient_checkpointing", False):
+                    self.print_rank0("Enabling input gradients for LoRA + Checkpointing", flush=True)
+                    if hasattr(model, "enable_input_require_grads"):
+                        model.enable_input_require_grads()
+                    else:
+                        def make_inputs_require_grad(module, input, output):
+                            output.requires_grad_(True)
+                        model.get_input_embeddings().register_forward_hook(make_inputs_require_grad)
+
+                # 4. 包装模型
+                model = get_peft_model(model, peft_config)
+                model.print_trainable_parameters()
+            
+            # [原有逻辑] 梯度检查点 (非 LoRA 模式下的常规开启)
+            elif self.config.get("gradient_checkpointing", False) and hasattr(model, "gradient_checkpointing_enable"):
+                self.print_rank0("Enabling standard gradient checkpointing", flush=True)
+                model.gradient_checkpointing_enable()
+
+
+            # -------------------------------------------------------------------------
+            # [修改] 优化器配置 (兼容 LoRA 和全量微调)
+            # -------------------------------------------------------------------------
+            if "freeze_vlm" in self.config and self.config["freeze_vlm"]:
+                print("Freezing VLM parameters, training only MoE experts", flush=True)
+                moe_params = []
+                for name, param in model.named_parameters():
+                    if "moe.experts.1." not in name:
+                        param.requires_grad = False
+                    else:
+                        moe_params.append(param)
+                param_groups = [{"params": moe_params, "lr": self.config["learning_rate"]}]
+                self.optimizer = AdamW(param_groups, weight_decay=0.1)
+
+            elif "action_expert_learning_rate" in self.config and not self.config.get("use_lora", False):
+                # [注意] 这个逻辑仅在非 LoRA 模式下保留，因为 LoRA 模式下参数名称会变
+                # Separate learning rates for VLM and action expert parameters
+                moe_params = []
+                vlm_params = []
+                for name, param in model.named_parameters():
+                    if "moe.experts.1." in name:
+                        moe_params.append(param)
+                    else:
+                        vlm_params.append(param)
+
+                # Configure parameter groups
+                if self.config.get("train_action_expert_only", False):
+                    self.print_rank0("Training action expert only", flush=True)
+                    param_groups = [
+                        {
+                            "params": moe_params,
+                            "lr": self.config["action_expert_learning_rate"],
+                        }
+                    ]
+                else:
+                    param_groups = [
+                        {"params": vlm_params, "lr": self.config["learning_rate"]},
+                        {
+                            "params": moe_params,
+                            "lr": self.config["action_expert_learning_rate"],
+                        },
+                    ]
+
+                self.optimizer = AdamW(param_groups, weight_decay=0.1)
+                self.print_rank0(
+                    f"Setting MoE learning rate to {self.config['action_expert_learning_rate']}, "
+                    f"VLM learning rate to {self.config['learning_rate']}",
+                    flush=True,
+                )
+            else:
+                # [通用逻辑] 适用于 LoRA 和 标准全量微调
+                # 自动过滤出 requires_grad=True 的参数
+                trainable_params = [p for p in model.parameters() if p.requires_grad]
+                
+                # LoRA 通常建议使用较大的 LR (如 2e-4)，这里优先读取配置
+                learning_rate = self.config.get("learning_rate", 2e-4 if self.config.get("use_lora", False) else 2e-5)
+                weight_decay = self.config.get("weight_decay", 0.01)
+
+                self.optimizer = AdamW(
+                    trainable_params,
+                    lr=learning_rate,
+                    weight_decay=weight_decay,
+                )
+                self.print_rank0(f"Optimizer initialized with {len(trainable_params)} trainable tensors.", flush=True)
+
+            # Configure learning rate scheduler
+            warmup_steps = self.config.get("num_warmup_steps", 0)
+            num_training_steps = self.config.get("num_training_steps", 1000000000)
+            min_lr = self.config.get("min_lr", 0.1 * self.config["learning_rate"])
+            self.lr_scheduler = get_cosine_with_min_lr_schedule_with_warmup(
+                optimizer=self.optimizer,
+                num_warmup_steps=warmup_steps,
+                num_training_steps=num_training_steps,
+                min_lr=min_lr,
             )
-        else:
-            # Standard optimizer configuration
-            self.optimizer = AdamW(
-                model.parameters(),
-                lr=self.config["learning_rate"],
-                weight_decay=0.1,
+
+            self.model = model
+
+            # [二次确认] 确保 Input Gradients 开启 (兼容所有分支)
+            if self.config.get("gradient_checkpointing", False) or self.config.get("use_lora", False):
+                if hasattr(self.model, "enable_input_require_grads"):
+                    self.model.enable_input_require_grads()
+                else:
+                    def make_inputs_require_grad(module, input, output):
+                        output.requires_grad_(True)
+                    # 尝试获取 embedding 层，获取失败则跳过
+                    try:
+                        self.model.get_input_embeddings().register_forward_hook(make_inputs_require_grad)
+                    except AttributeError:
+                        pass
+
+            # Prepare model, optimizer, and scheduler for distributed training
+            self.model, self.optimizer, self.lr_scheduler = self.accelerator.prepare(
+                self.model, self.optimizer, self.lr_scheduler
             )
-
-        # Configure learning rate scheduler
-        warmup_steps = self.config.get("num_warmup_steps", 0)
-        num_training_steps = self.config.get("num_training_steps", 1000000000)
-        min_lr = self.config.get("min_lr", 0.1 * self.config["learning_rate"])
-        self.lr_scheduler = get_cosine_with_min_lr_schedule_with_warmup(
-            optimizer=self.optimizer,
-            num_warmup_steps=warmup_steps,
-            num_training_steps=num_training_steps,
-            min_lr=min_lr,
-        )
-
-        self.model = model
-
-        # Enable gradient computation for embeddings
-        if hasattr(model, "enable_input_require_grads"):
-            self.model.enable_input_require_grads()
-        else:
-
-            def make_inputs_require_grad(module, input, output):
-                output.requires_grad_(True)
-
-            self.model.get_input_embeddings().register_forward_hook(
-                make_inputs_require_grad
-            )
-
-        # Prepare model, optimizer, and scheduler for distributed training
-        self.model, self.optimizer, self.lr_scheduler = self.accelerator.prepare(
-            self.model, self.optimizer, self.lr_scheduler
-        )
 
     @timer
     def load_qact_data(self):

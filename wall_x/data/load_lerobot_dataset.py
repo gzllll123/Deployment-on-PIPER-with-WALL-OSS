@@ -310,27 +310,151 @@ class DataCollator:
         x = torch.clamp(x, -1, 1)
         return x
 
+    # def __call__(self, batch):
+    #     additional_inputs = {}
+
+    #     for key in batch[0].keys():
+    #         if key == "agent_pos":
+    #             agent_pos = torch.stack([item["agent_pos"] for item in batch])
+    #             if agent_pos.dim() == 2:
+    #                 agent_pos = agent_pos.unsqueeze(1)
+    #             agent_pos_mask = (~torch.isnan(agent_pos)).float()
+    #             agent_pos.nan_to_num_(nan=0.0)
+    #             agent_pos = self._normalize(
+    #                 agent_pos, self.state_min_stat, self.state_delta
+    #             )
+    #             if agent_pos.shape[-1] != 20:
+    #                 agent_pos = torch.cat(
+    #                     [
+    #                         agent_pos,
+    #                         torch.zeros(
+    #                             agent_pos.shape[0],
+    #                             agent_pos.shape[1],
+    #                             20 - agent_pos.shape[-1],
+    #                         ),
+    #                     ],
+    #                     dim=-1,
+    #                 )
+    #                 agent_pos_mask = torch.cat(
+    #                     [
+    #                         agent_pos_mask,
+    #                         torch.zeros(
+    #                             agent_pos_mask.shape[0],
+    #                             agent_pos_mask.shape[1],
+    #                             20 - agent_pos_mask.shape[-1],
+    #                         ),
+    #                     ],
+    #                     dim=-1,
+    #                 )
+    #             additional_inputs["proprioception"] = agent_pos
+    #             additional_inputs["agent_pos_mask"] = agent_pos_mask
+    #         elif key == "action":
+    #             action = torch.stack([item["action"] for item in batch])
+    #             if action.dim() == 2:
+    #                 action = action.unsqueeze(1)
+    #             dof_mask = (~torch.isnan(action)).float()
+    #             action.nan_to_num_(nan=0.0)
+    #             action = self._normalize(
+    #                 action, self.action_min_stat, self.action_delta
+    #             )
+    #             if action.shape[-1] != 20:
+    #                 action = torch.cat(
+    #                     [
+    #                         action,
+    #                         torch.zeros(
+    #                             action.shape[0], action.shape[1], 20 - action.shape[-1]
+    #                         ),
+    #                     ],
+    #                     dim=-1,
+    #                 )
+    #                 dof_mask = torch.cat(
+    #                     [
+    #                         dof_mask,
+    #                         torch.zeros(
+    #                             dof_mask.shape[0],
+    #                             dof_mask.shape[1],
+    #                             20 - dof_mask.shape[-1],
+    #                         ),
+    #                     ],
+    #                     dim=-1,
+    #                 )
+    #             additional_inputs["action_chunk"] = action
+    #             additional_inputs["dof_mask"] = dof_mask
+    #         elif key == "image_inputs":
+    #             additional_inputs["image_inputs"] = [
+    #                 item["image_inputs"] for item in batch
+    #             ]
+    #         elif key == "text":
+    #             additional_inputs["text"] = [item["text"] for item in batch]
+    #         elif key == "frame_index":
+    #             additional_inputs["frame_index"] = torch.stack(
+    #                 [item["frame_index"] for item in batch]
+    #             )
+    #         else:
+    #             raise NotImplementedError(
+    #                 f"{key} input not implemented in preprocesser"
+    #             )
+
+    #     additional_inputs["text"] = replace_action_token(
+    #         additional_inputs["text"],
+    #         additional_inputs["action_chunk"],
+    #         self.train_action_tokenizer if self.use_fast_tokenizer else None,
+    #         [self.lerobot_config["repo_id"]] * additional_inputs["text"].__len__(),
+    #         additional_inputs["dof_mask"],
+    #     )
+
+    #     inputs = preprocesser_call(
+    #         processor=self.processor,
+    #         text=additional_inputs.pop("text"),
+    #         images=additional_inputs.pop("image_inputs"),
+    #         videos=None,
+    #         padding=True,
+    #         truncation=True,
+    #         return_tensors="pt",
+    #         max_length=self.dataload_config.get("max_length", 768),
+    #     )
+
+    #     action_token_id = self.processor.tokenizer.convert_tokens_to_ids("<|action|>")
+
+    #     # Gating token types
+    #     additional_inputs["moe_token_types"] = inputs.input_ids == action_token_id
+
+    #     inputs.update(additional_inputs)
+
+    #     inputs["dataset_names"] = [self.lerobot_config["repo_id"]] * inputs[
+    #         "action_chunk"
+    #     ].shape[0]
+
+    #     return inputs
+
+
     def __call__(self, batch):
         additional_inputs = {}
+        target_dim = 20  # 你当前模型期望的 proprio/action 维度
 
         for key in batch[0].keys():
             if key == "agent_pos":
                 agent_pos = torch.stack([item["agent_pos"] for item in batch])
                 if agent_pos.dim() == 2:
                     agent_pos = agent_pos.unsqueeze(1)
+
                 agent_pos_mask = (~torch.isnan(agent_pos)).float()
                 agent_pos.nan_to_num_(nan=0.0)
-                agent_pos = self._normalize(
-                    agent_pos, self.state_min_stat, self.state_delta
-                )
-                if agent_pos.shape[-1] != 20:
+
+                agent_pos = self._normalize(agent_pos, self.state_min_stat, self.state_delta)
+
+                d = agent_pos.shape[-1]
+                if d < target_dim:
+                    pad = target_dim - d
                     agent_pos = torch.cat(
                         [
                             agent_pos,
                             torch.zeros(
                                 agent_pos.shape[0],
                                 agent_pos.shape[1],
-                                20 - agent_pos.shape[-1],
+                                pad,
+                                device=agent_pos.device,
+                                dtype=agent_pos.dtype,
                             ),
                         ],
                         dim=-1,
@@ -341,28 +465,42 @@ class DataCollator:
                             torch.zeros(
                                 agent_pos_mask.shape[0],
                                 agent_pos_mask.shape[1],
-                                20 - agent_pos_mask.shape[-1],
+                                pad,
+                                device=agent_pos_mask.device,
+                                dtype=agent_pos_mask.dtype,
                             ),
                         ],
                         dim=-1,
                     )
+                elif d > target_dim:
+                    agent_pos = agent_pos[..., :target_dim]
+                    agent_pos_mask = agent_pos_mask[..., :target_dim]
+
                 additional_inputs["proprioception"] = agent_pos
                 additional_inputs["agent_pos_mask"] = agent_pos_mask
+
             elif key == "action":
                 action = torch.stack([item["action"] for item in batch])
                 if action.dim() == 2:
                     action = action.unsqueeze(1)
+
                 dof_mask = (~torch.isnan(action)).float()
                 action.nan_to_num_(nan=0.0)
-                action = self._normalize(
-                    action, self.action_min_stat, self.action_delta
-                )
-                if action.shape[-1] != 20:
+
+                action = self._normalize(action, self.action_min_stat, self.action_delta)
+
+                d = action.shape[-1]
+                if d < target_dim:
+                    pad = target_dim - d
                     action = torch.cat(
                         [
                             action,
                             torch.zeros(
-                                action.shape[0], action.shape[1], 20 - action.shape[-1]
+                                action.shape[0],
+                                action.shape[1],
+                                pad,
+                                device=action.device,
+                                dtype=action.dtype,
                             ),
                         ],
                         dim=-1,
@@ -373,33 +511,37 @@ class DataCollator:
                             torch.zeros(
                                 dof_mask.shape[0],
                                 dof_mask.shape[1],
-                                20 - dof_mask.shape[-1],
+                                pad,
+                                device=dof_mask.device,
+                                dtype=dof_mask.dtype,
                             ),
                         ],
                         dim=-1,
                     )
+                elif d > target_dim:
+                    action = action[..., :target_dim]
+                    dof_mask = dof_mask[..., :target_dim]
+
                 additional_inputs["action_chunk"] = action
                 additional_inputs["dof_mask"] = dof_mask
+
             elif key == "image_inputs":
-                additional_inputs["image_inputs"] = [
-                    item["image_inputs"] for item in batch
-                ]
+                additional_inputs["image_inputs"] = [item["image_inputs"] for item in batch]
+
             elif key == "text":
                 additional_inputs["text"] = [item["text"] for item in batch]
+
             elif key == "frame_index":
-                additional_inputs["frame_index"] = torch.stack(
-                    [item["frame_index"] for item in batch]
-                )
+                additional_inputs["frame_index"] = torch.stack([item["frame_index"] for item in batch])
+
             else:
-                raise NotImplementedError(
-                    f"{key} input not implemented in preprocesser"
-                )
+                raise NotImplementedError(f"{key} input not implemented in preprocesser")
 
         additional_inputs["text"] = replace_action_token(
             additional_inputs["text"],
             additional_inputs["action_chunk"],
             self.train_action_tokenizer if self.use_fast_tokenizer else None,
-            [self.lerobot_config["repo_id"]] * additional_inputs["text"].__len__(),
+            [self.lerobot_config["repo_id"]] * len(additional_inputs["text"]),
             additional_inputs["dof_mask"],
         )
 
@@ -415,16 +557,10 @@ class DataCollator:
         )
 
         action_token_id = self.processor.tokenizer.convert_tokens_to_ids("<|action|>")
-
-        # Gating token types
         additional_inputs["moe_token_types"] = inputs.input_ids == action_token_id
 
         inputs.update(additional_inputs)
-
-        inputs["dataset_names"] = [self.lerobot_config["repo_id"]] * inputs[
-            "action_chunk"
-        ].shape[0]
-
+        inputs["dataset_names"] = [self.lerobot_config["repo_id"]] * inputs["action_chunk"].shape[0]
         return inputs
 
 

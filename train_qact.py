@@ -13,6 +13,9 @@ from accelerate import (
 
 from wall_x.trainer.qwen_vl_act_trainer import QwenVlAct_Trainer
 
+import torch
+
+
 
 def setup_environment():
     """Set up environment variables for training."""
@@ -104,6 +107,13 @@ def setup_logging(config, accelerator):
 
 
 def main(args):
+
+#@author: gzllll
+    if "LOCAL_RANK" in os.environ:
+        local_rank = int(os.environ["LOCAL_RANK"])
+        torch.cuda.set_device(local_rank)
+
+
     """Main training function."""
     setup_environment()
 

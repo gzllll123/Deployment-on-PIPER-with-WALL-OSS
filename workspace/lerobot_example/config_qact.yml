@@ -13,8 +13,8 @@ action_tokenizer_path: "/path/to/fast/"         # Must set if use_fast_tokenizer
 #@author:gzllll
 #@function:只有当你发现训练速度异常慢，或者显存莫名其妙爆炸时，才需要开启它来查错（Debug）。主要就是一个性能分析器，帮你找出代码中的性能瓶颈。
 # Torch Profile
-profile: False                                  # Enable profiling for debugging
-profile_save_path: /path/to/profile/
+profile: false                                  # Enable profiling for debugging
+profile_save_path: /home/cuda0/wall-x/wallx_code/home/agilex/Desktop/wall-x/workspace/lerobot_example/profile
 profile_wait_iters: 10
 profile_warmup_iters: 5
 profile_active_iters: 2
@@ -30,14 +30,42 @@ num_epoch: 100
 # gradient_accumulation_steps: 32
 # batch_size_per_gpu: 8
 gradient_accumulation_steps: 512
-batch_size_per_gpu: 1
+batch_size_per_gpu: 2
 padding_side: left
 epoch_save_interval: 10
+
+
+gradient_checkpointing: True
+mixed_precision: bf16
+
+#@author:gzllll
+#@function:LoRA参数配置
+use_lora: true           # ✅ 开启 LoRA 开关
+lora:
+  task_type: "CAUSAL_LM" # 任务类型
+  r: 8                  # LoRA 秩，一般 8, 16, 32。越小越省显存
+  lora_alpha: 16         # 缩放系数，一般是 r 的 2 倍
+  lora_dropout: 0.1      # Dropout 概率
+  # Qwen2.5 模型的建议 target_modules
+  target_modules: 
+    - "q_proj"
+    - "k_proj"
+    - "v_proj"
+    - "o_proj"
+    - "gate_proj"
+    - "up_proj"
+    - "down_proj"
+
+#@author:gzllll
+# train_action_expert_only: true
+# freeze_vlm: true
+
+
 
 #@author:gzllll
 #@function:训练优化设置，一般不用动。开启FSDP2可以节省显存，但会增加训练时间。torch_compile开启后可以提升训练速度，但不保证稳定性。
 # Training optimization settings
-FSDP2: True
+FSDP2: false
 torch_compile: False
 
 #@author:gzllll
@@ -67,7 +95,7 @@ agent_pos_config:
 #   ckpt: "/path/to/resume_model/"
 #   load_ckpt_only: true
 
-norm_stats_path: "/home/cuda0/wall-x/wallx_code/home/agilex/Desktop/wall-x/workspace/lerobot_example/norm_stats.json"
+norm_stats_path: "/home/cuda0/wall-x/wallx_code/home/agilex/Desktop/wall-x/workspace/lerobot_example/norm_stats/lerobot/agilex_cobot_magic/norm_stats.json"
 
 #@author:gzllll
 enable_customized_robot_config: true                      #~ if true, use 'lerobot/aloha_mobile_cabinet' config.So set false, use 'dof_config'
@@ -94,30 +122,30 @@ customized_robot_config:
     "qvel_3" : 1
     "qvel_4" : 1
     "qvel_5" : 1
-    "qvel_6" : 1
-    "qvel_7" : 1
-    "qvel_8" : 1
-    "qvel_9" : 1
-    "qvel_10" : 1
-    "qvel_11" : 1
-    "qvel_12" : 1
-    "qvel_13" : 1
-    "effort_0" : 1
-    "effort_1" : 1
-    "effort_2" : 1
-    "effort_3" : 1
-    "effort_4"  : 1
-    "effort_5" : 1
-    "effort_6" : 1
-    "effort_7" : 1
-    "effort_8" : 1
-    "effort_9" : 1
-    "effort_10" : 1 
-    "effort_11" : 1
-    "effort_12" : 1
-    "effort_13" : 1
-    "base_vel_0" : 1
-    "base_vel_1" : 1
+    # "qvel_6" : 1
+    # "qvel_7" : 1
+    # "qvel_8" : 1
+    # "qvel_9" : 1
+    # "qvel_10" : 1
+    # "qvel_11" : 1
+    # "qvel_12" : 1
+    # "qvel_13" : 1
+    # "effort_0" : 1
+    # "effort_1" : 1
+    # "effort_2" : 1
+    # "effort_3" : 1
+    # "effort_4"  : 1
+    # "effort_5" : 1
+    # "effort_6" : 1
+    # "effort_7" : 1
+    # "effort_8" : 1
+    # "effort_9" : 1
+    # "effort_10" : 1 
+    # "effort_11" : 1
+    # "effort_12" : 1
+    # "effort_13" : 1
+    # "base_vel_0" : 1
+    # "base_vel_1" : 1
 
   customized_agent_pos_config:
     "qpos_0" : 1
@@ -140,30 +168,30 @@ customized_robot_config:
     "qvel_3" : 1
     "qvel_4" : 1
     "qvel_5" : 1
-    "qvel_6" : 1
-    "qvel_7" : 1
-    "qvel_8" : 1
-    "qvel_9" : 1
-    "qvel_10" : 1
-    "qvel_11" : 1
-    "qvel_12" : 1
-    "qvel_13" : 1
-    "effort_0" : 1
-    "effort_1" : 1
-    "effort_2" : 1
-    "effort_3" : 1
-    "effort_4"  : 1
-    "effort_5" : 1
-    "effort_6" : 1
-    "effort_7" : 1
-    "effort_8" : 1
-    "effort_9" : 1
-    "effort_10" : 1 
-    "effort_11" : 1
-    "effort_12" : 1
-    "effort_13" : 1
-    "base_vel_0" : 1
-    "base_vel_1" : 1
+    # "qvel_6" : 1
+    # "qvel_7" : 1
+    # "qvel_8" : 1
+    # "qvel_9" : 1
+    # "qvel_10" : 1
+    # "qvel_11" : 1
+    # "qvel_12" : 1
+    # "qvel_13" : 1
+    # "effort_0" : 1
+    # "effort_1" : 1
+    # "effort_2" : 1
+    # "effort_3" : 1
+    # "effort_4"  : 1
+    # "effort_5" : 1
+    # "effort_6" : 1
+    # "effort_7" : 1
+    # "effort_8" : 1
+    # "effort_9" : 1
+    # "effort_10" : 1 
+    # "effort_11" : 1
+    # "effort_12" : 1
+    # "effort_13" : 1
+    # "base_vel_0" : 1
+    # "base_vel_1" : 1
 
 # Data configuration
 data:
@@ -172,7 +200,7 @@ data:
   # LeRobot dataset configuration
   lerobot_config:
     repo_id: "lerobot/agilex_cobot_magic"
-    root: /home/agilex/data/lerobot/agilex_cobot_magic
+    root: /home/cuda0/wall-x/wallx_code/home/agilex/Desktop/wall-x/workspace/lerobot_example/data/agilex_cobot_magic
     episodes: null
     image_transforms: null
     delta_timestamps: null
@@ -218,7 +246,7 @@ data:
     - "qpos_12" : 1
     - "qpos_13" : 1
 
-  # Image resolution configuration for different camera views
+  Image resolution configuration for different camera views
   resolution:
     face_view: 256
     left_wrist_view: 256
@@ -228,3 +256,14 @@ data:
     top_view: 256
     wall_view: 256
     multi_modal: 256
+
+# #@author:gzllll
+#   resolution:
+#     face_view: 64
+#     left_wrist_view: 64
+#     right_wrist_view: 64
+#     move1_view: 64
+#     move2_view: 64
+#     top_view: 64
+#     wall_view: 64
+#     multi_modal: 64
